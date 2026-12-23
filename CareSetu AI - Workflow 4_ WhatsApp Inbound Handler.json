@@ -1,0 +1,2241 @@
+{
+  "name": "CareSetu AI - Workflow 4: WhatsApp Inbound Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "caresetu-whatsapp-inbound",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "4fc2f604-fd45-4dd0-928b-cb6d516b8473",
+      "name": "WhatsApp Inbound Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        816
+      ],
+      "webhookId": "8b0564a0-8266-4322-bff3-4834f20041cf",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "7w5MOTSdS7VnMTAx",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Patients"
+        },
+        "options": {}
+      },
+      "id": "16cdbb21-4f91-49aa-9693-ef1944d14db4",
+      "name": "Read Patients",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        816
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Medications_Schedule"
+        },
+        "options": {}
+      },
+      "id": "9f59776e-02ab-4e98-8ac9-8db684278455",
+      "name": "Read Medications",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        816
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const digitsOnly = (v) => String(v ?? '').replace(/\\D/g, '');\nconst last10 = (v) => { const d = digitsOnly(v); return d.length > 10 ? d.slice(-10) : d; };\n\nconst raw = $('WhatsApp Inbound Webhook').first()?.json ?? {};\nconst body = raw.body ?? raw;\n\nconst phone = digitsOnly(\n  body.phone ?? body.from ?? body.sender ?? body.wa_id ??\n  body.contact?.phone ?? body.contact?.wa_id ??\n  body.message?.from ?? body.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.from ?? ''\n);\n\nconst text = String(\n  body.text?.body ?? body.text ??\n  body.message?.text?.body ?? body.message?.body ??\n  body.message?.button?.text ?? body.button?.text ??\n  body.button_text ?? body.interactive?.button_reply?.title ??\n  body.interactive?.list_reply?.title ?? body.payload ?? body.transcript ??\n  body.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.text?.body ??\n  body.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.button?.text ?? ''\n).trim();\n\nconst parts = Object.fromEntries(\n  new Intl.DateTimeFormat('en-CA', {\n    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',\n    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',\n  }).formatToParts(new Date()).map((p) => [p.type, p.value])\n);\nconst hh = parts.hour === '24' ? '00' : parts.hour;\nconst timestamp_ist = parts.year + '-' + parts.month + '-' + parts.day + 'T' + hh + ':' + parts.minute + ':' + parts.second + '+05:30';\nconst ist_hhmm = hh + ':' + parts.minute;\nconst log_id = 'LOG-' + Date.now();\nconst esc_id = 'ESC-' + Date.now();\n\nif (!phone || !text) {\n  return [{ json: { intent: 'IGNORE', phone, text, timestamp_ist, ist_hhmm, log_id, esc_id } }];\n}\n\nconst patients = $('Read Patients').all().map((i) => i.json);\nconst meds = $('Read Medications').all().map((i) => i.json);\n\nconst p10 = last10(phone);\nconst patient = patients.find((p) => p10 && (last10(p.phone) === p10 || last10(p.caregiver_phone) === p10));\nconst matched_patient_exists = !!patient;\nconst is_caregiver = !!patient && last10(patient.phone) !== p10 && last10(patient.caregiver_phone) === p10;\n\nconst patient_id = patient?.patient_id || phone;\nconst patient_name = patient?.name || 'Patient';\nconst caregiver_phone = digitsOnly(patient?.caregiver_phone || patient?.phone || phone);\n\nconst activeMeds = meds.filter((m) => {\n  const a = String(m.active ?? '').trim().toUpperCase();\n  if (!(a === 'YES' || a === 'TRUE')) return false;\n  return (\n    (patient?.patient_id && String(m.patient_id).trim() === String(patient.patient_id).trim()) ||\n    last10(m.phone) === p10 ||\n    last10(m.patient_id) === p10\n  );\n});\nconst isSOS = (m) => String(m.timing_slots ?? '').trim().toUpperCase() === 'SOS';\nconst ts = (m) => { const t = Date.parse(m.last_reminded_at); return isNaN(t) ? -Infinity : t; };\nconst pending = activeMeds\n  .filter((m) => String(m.taken_today ?? '').toUpperCase() !== 'YES' && !isSOS(m))\n  .sort((a, b) => ts(b) - ts(a));\nconst target_med = pending[0] || activeMeds.find((m) => !isSOS(m)) || activeMeds[0];\nconst target_med_id = target_med?.med_id ?? '';\nconst medicine_name = target_med?.medicine_name ?? '';\n\nlet patientFlags = [];\ntry {\n  const parsed = JSON.parse(patient?.red_flags_json);\n  patientFlags = Array.isArray(parsed) ? parsed : [];\n} catch (e) {\n  patientFlags = String(patient?.red_flags_json ?? '').split(',');\n}\npatientFlags = patientFlags.map((f) => String(f).trim().toLowerCase()).filter(Boolean);\n\n// NOTE: 'call hospital' removed from baseline so the button doesn't re-trigger ESCALATION\nconst baseline = [\n  'need help / pain', 'facing issue', 'call nurse', 'severe pain', 'chest pain',\n  'bleeding', 'heavy redness', 'pus', 'breathing', 'shortness of breath',\n  'unconscious', 'high fever', 'sudden vision', 'blur', 'seizure', 'vomiting',\n  'tez dard', 'zyada dard', 'dhundla', 'khoon', 'saans', 'behoshi', 'tez bukhar', 'sujan', 'chakkar'\n];\nconst allFlags = [...new Set([...patientFlags, ...baseline])];\n\nconst lower = text.toLowerCase();\nconst hasWord = (w) => new RegExp('(^|[^a-z0-9])' + w.replace(/[.*+?^()|[\\]\\\\/]/g, '\\\\$&') + '([^a-z0-9]|$)').test(lower);\n\nlet intent = 'CHECKIN';\nlet matched_flag = '';\nlet response_type = 'CHECKIN';\n\nif (['stop', 'unsubscribe', 'optout', 'opt out', 'band karo'].some(hasWord)) {\n  intent = 'STOP';\n  response_type = 'OPT_OUT';\n} else if (lower.includes('checking now')) {\n  // Caregiver quick-reply button: Checking Now\n  intent = 'CHECKIN';\n  response_type = 'CAREGIVER_ACK';\n} else if (lower.includes('call hospital')) {\n  // Caregiver quick-reply button: Call Hospital\n  intent = 'CHECKIN';\n  response_type = 'CALL_HOSPITAL';\n} else {\n  matched_flag = allFlags.find((f) => (f.length <= 4 ? hasWord(f) : lower.includes(f))) || '';\n  if (matched_flag) {\n    intent = 'ESCALATION';\n    response_type = 'ESCALATION';\n  } else if (['taken', 'done', 'le li', 'kha li', 'daal li', 'medicine taken', 'dawa le li', 'dawai le li'].some(hasWord)) {\n    intent = 'TAKEN';\n    response_type = 'MED_TAKEN';\n  } else if (['remind later', 'snooze', 'baad mein', 'later'].some(hasWord)) {\n    intent = 'REMIND_LATER';\n    response_type = 'MED_SNOOZED';\n  }\n}\n\nlet clean_reason = '';\nif (response_type === 'CAREGIVER_ACK') {\n  clean_reason = 'Caregiver acknowledged alert (Checking Now)';\n} else if (response_type === 'CALL_HOSPITAL') {\n  clean_reason = 'Caregiver requested hospital emergency number';\n} else {\n  clean_reason = (matched_flag ? matched_flag + ' - ' + text : text)\n    .replace(/[\\r\\n\\t]+/g, ' ').replace(/\\s{2,}/g, ' ').trim().slice(0, 120) || 'Patient requested urgent assistance';\n}\n\nreturn [{ json: {\n  intent, response_type, matched_patient_exists, is_caregiver, patient_id, patient_name, phone, caregiver_phone,\n  target_med_id, medicine_name, text, matched_flag, clean_reason, timestamp_ist, ist_hhmm, log_id, esc_id,\n} }];"
+      },
+      "id": "3c310054-157f-413e-9afd-4bb6dc0ba0c5",
+      "name": "Normalize & Classify Inbound",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        816
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "STOP",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "STOP"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "TAKEN",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "TAKEN"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "REMIND_LATER",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "REMIND_LATER"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "ESCALATION",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "ESCALATION"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "CHECKIN",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "CHECKIN"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "IGNORE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "IGNORE"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "34f9df09-7f49-4b4a-b1f0-5e0996157daf",
+      "name": "Route by Intent",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        896,
+        752
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Normalize & Classify Inbound').first().json.matched_patient_exists }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f574d408-4cc8-4350-9ed3-9798c2cb9e0e",
+      "name": "STOP: Patient Matched?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1792,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Patients"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "patient_id": "={{ $('Normalize & Classify Inbound').first().json.patient_id }}",
+            "status": "STOPPED",
+            "last_reply_at": "={{ $('Normalize & Classify Inbound').first().json.timestamp_ist }}"
+          },
+          "matchingColumns": [
+            "patient_id"
+          ],
+          "schema": [
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_reply_at",
+              "displayName": "last_reply_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5a7720ee-c993-40a7-abc7-a4fea9862597",
+      "name": "STOP: Mark Patient Stopped",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2048,
+        -32
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Checkin_Logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "log_id": "={{ $('Normalize & Classify Inbound').first().json.log_id }}",
+            "patient_id": "={{ $('Normalize & Classify Inbound').first().json.patient_id }}",
+            "channel": "WhatsApp",
+            "scheduled_for": "={{ $('Normalize & Classify Inbound').first().json.timestamp_ist }}",
+            "response_type": "OPT_OUT",
+            "raw_text_or_transcript": "={{ $('Normalize & Classify Inbound').first().json.text }}",
+            "symptoms_flag": "NO",
+            "call_status": "NOT_NEEDED"
+          },
+          "schema": [
+            {
+              "id": "log_id",
+              "displayName": "log_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduled_for",
+              "displayName": "scheduled_for",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "response_type",
+              "displayName": "response_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "raw_text_or_transcript",
+              "displayName": "raw_text_or_transcript",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "symptoms_flag",
+              "displayName": "symptoms_flag",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "call_status",
+              "displayName": "call_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e2414d3c-9d81-4f8f-8d05-b1a3ef576ff2",
+      "name": "STOP: Log Opt-Out",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2240,
+        144
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'ok', intent: $('Normalize & Classify Inbound').first()?.json?.intent ?? 'UNKNOWN' }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "25525b59-e284-4259-a271-68672f0bf9ff",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2464,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Normalize & Classify Inbound').first().json.target_med_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "14e12ab9-116a-44ac-8661-19635f2bc3f6",
+      "name": "TAKEN: Medicine Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Medications_Schedule"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "med_id": "={{ $('Normalize & Classify Inbound').first().json.target_med_id }}",
+            "taken_today": "YES",
+            "last_status": "TAKEN",
+            "test_due": "NO"
+          },
+          "matchingColumns": [
+            "med_id"
+          ],
+          "schema": [
+            {
+              "id": "med_id",
+              "displayName": "med_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "taken_today",
+              "displayName": "taken_today",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_status",
+              "displayName": "last_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "test_due",
+              "displayName": "test_due",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1ff220a2-31d3-4abd-a45e-e5b7183bc491",
+      "name": "TAKEN: Mark Medicine Taken",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1568,
+        288
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Normalize & Classify Inbound').first().json.matched_patient_exists }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "31fc5181-23f8-4e9e-bfe2-342382e16b34",
+      "name": "TAKEN: Patient Matched?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1792,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Patients"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "patient_id": "={{ $('Normalize & Classify Inbound').first().json.patient_id }}",
+            "last_reply_at": "={{ $('Normalize & Classify Inbound').first().json.timestamp_ist }}"
+          },
+          "matchingColumns": [
+            "patient_id"
+          ],
+          "schema": [
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_reply_at",
+              "displayName": "last_reply_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1b89bb5f-0482-4c64-a5e1-5ac87c88a756",
+      "name": "TAKEN: Update Last Reply",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2016,
+        288
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Checkin_Logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "log_id": "={{ $('Normalize & Classify Inbound').first().json.log_id }}",
+            "patient_id": "={{ $('Normalize & Classify Inbound').first().json.patient_id }}",
+            "channel": "WhatsApp",
+            "scheduled_for": "={{ $('Normalize & Classify Inbound').first().json.timestamp_ist }}",
+            "response_type": "MED_TAKEN",
+            "raw_text_or_transcript": "={{ $('Normalize & Classify Inbound').first().json.text }}",
+            "symptoms_flag": "NO",
+            "call_status": "NOT_NEEDED"
+          },
+          "schema": [
+            {
+              "id": "log_id",
+              "displayName": "log_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduled_for",
+              "displayName": "scheduled_for",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "response_type",
+              "displayName": "response_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "raw_text_or_transcript",
+              "displayName": "raw_text_or_transcript",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "symptoms_flag",
+              "displayName": "symptoms_flag",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "call_status",
+              "displayName": "call_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b0640c7d-36ce-447c-8c3d-195cba6bdc3a",
+      "name": "TAKEN: Log Check-in",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2240,
+        368
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Normalize & Classify Inbound').first().json.target_med_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9ab4654c-7f16-406f-a818-40e3d2610aa1",
+      "name": "SNOOZE: Medicine Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Medications_Schedule"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "med_id": "={{ $('Normalize & Classify Inbound').first().json.target_med_id }}",
+            "last_status": "SNOOZED",
+            "last_reminded_at": ""
+          },
+          "matchingColumns": [
+            "med_id"
+          ],
+          "schema": [
+            {
+              "id": "med_id",
+              "displayName": "med_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_status",
+              "displayName": "last_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_reminded_at",
+              "displayName": "last_reminded_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "52d95698-d227-401a-81b7-4fad50aaa1c5",
+      "name": "SNOOZE: Mark Medicine Snoozed",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1568,
+        576
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Normalize & Classify Inbound').first().json.matched_patient_exists }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d0e694a2-a649-4707-95f7-0601f2e92d6a",
+      "name": "SNOOZE: Patient Matched?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1792,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Patients"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "patient_id": "={{ $('Normalize & Classify Inbound').first().json.patient_id }}",
+            "last_reply_at": "={{ $('Normalize & Classify Inbound').first().json.timestamp_ist }}"
+          },
+          "matchingColumns": [
+            "patient_id"
+          ],
+          "schema": [
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_reply_at",
+              "displayName": "last_reply_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2dbee0de-034c-4d5a-af19-07c90b5e2173",
+      "name": "SNOOZE: Update Last Reply",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2016,
+        576
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Checkin_Logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "log_id": "={{ $('Normalize & Classify Inbound').first().json.log_id }}",
+            "patient_id": "={{ $('Normalize & Classify Inbound').first().json.patient_id }}",
+            "channel": "WhatsApp",
+            "scheduled_for": "={{ $('Normalize & Classify Inbound').first().json.timestamp_ist }}",
+            "response_type": "REMIND_LATER",
+            "raw_text_or_transcript": "={{ $('Normalize & Classify Inbound').first().json.text }}",
+            "symptoms_flag": "NO",
+            "call_status": "NOT_NEEDED"
+          },
+          "schema": [
+            {
+              "id": "log_id",
+              "displayName": "log_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduled_for",
+              "displayName": "scheduled_for",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "response_type",
+              "displayName": "response_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "raw_text_or_transcript",
+              "displayName": "raw_text_or_transcript",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "symptoms_flag",
+              "displayName": "symptoms_flag",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "call_status",
+              "displayName": "call_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6c799da0-3ca5-499f-8586-a9f351f5b4a9",
+      "name": "SNOOZE: Log Check-in",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2240,
+        656
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Escalations"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "esc_id": "={{ $('Normalize & Classify Inbound').first().json.esc_id }}",
+            "patient_id": "={{ $('Normalize & Classify Inbound').first().json.patient_id }}",
+            "trigger_reason": "={{ $('Normalize & Classify Inbound').first().json.clean_reason }}",
+            "severity": "HIGH",
+            "gmail_sent": "NO",
+            "human_handover": "YES",
+            "assigned_to": "Nurse_Desk",
+            "resolved": "NO"
+          },
+          "schema": [
+            {
+              "id": "esc_id",
+              "displayName": "esc_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "trigger_reason",
+              "displayName": "trigger_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "gmail_sent",
+              "displayName": "gmail_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "human_handover",
+              "displayName": "human_handover",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigned_to",
+              "displayName": "assigned_to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resolved",
+              "displayName": "resolved",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f4752dbe-4030-49b3-bc7d-edf197ac15db",
+      "name": "ESC: Create Escalation",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1168,
+        1008
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Checkin_Logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "log_id": "={{ $('Normalize & Classify Inbound').first().json.log_id }}",
+            "patient_id": "={{ $('Normalize & Classify Inbound').first().json.patient_id }}",
+            "channel": "WhatsApp",
+            "scheduled_for": "={{ $('Normalize & Classify Inbound').first().json.timestamp_ist }}",
+            "response_type": "ESCALATION",
+            "raw_text_or_transcript": "={{ $('Normalize & Classify Inbound').first().json.text }}",
+            "symptoms_flag": "YES",
+            "call_status": "ALERT_TRIGGERED"
+          },
+          "schema": [
+            {
+              "id": "log_id",
+              "displayName": "log_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduled_for",
+              "displayName": "scheduled_for",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "response_type",
+              "displayName": "response_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "raw_text_or_transcript",
+              "displayName": "raw_text_or_transcript",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "symptoms_flag",
+              "displayName": "symptoms_flag",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "call_status",
+              "displayName": "call_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e8d4a398-8655-424f-8cd5-49b04538c1e7",
+      "name": "ESC: Log Check-in",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1376,
+        992
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Normalize & Classify Inbound').first().json.matched_patient_exists }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "55ddd976-8811-42f9-83cc-c76874d9eec5",
+      "name": "ESC: Patient Matched?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1584,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Patients"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "patient_id": "={{ $('Normalize & Classify Inbound').first().json.patient_id }}",
+            "last_reply_at": "={{ $('Normalize & Classify Inbound').first().json.timestamp_ist }}"
+          },
+          "matchingColumns": [
+            "patient_id"
+          ],
+          "schema": [
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_reply_at",
+              "displayName": "last_reply_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7395f5c6-c74a-41f0-acd0-0e5b39b6ca3b",
+      "name": "ESC: Update Last Reply",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1808,
+        960
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://backend.kipps.ai/integrations/whatsapp-agent/send-template/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ to: $('Normalize & Classify Inbound').first().json.caregiver_phone, template_name: 'caresetu_caregiver_alert', template_language: 'en_US', parameters: { body: [ $('Normalize & Classify Inbound').first().json.patient_name, 'urgent alert: ' + $('Normalize & Classify Inbound').first().json.clean_reason, $('Normalize & Classify Inbound').first().json.ist_hhmm ] } }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c5acf90d-8be8-4665-9f26-9147fabe8d39",
+      "name": "Send Urgent Caregiver Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        1024
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "drtLGQXkOpiPFptZ",
+          "name": "Kipps API Key Auth"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Error_Logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp_ist": "={{ $('Normalize & Classify Inbound').first().json.timestamp_ist }}",
+            "workflow": "WF4",
+            "node": "Send Urgent Caregiver Alert",
+            "med_id": "={{ $('Normalize & Classify Inbound').first().json.target_med_id }}",
+            "patient_id": "={{ $('Normalize & Classify Inbound').first().json.patient_id }}",
+            "phone": "={{ $('Normalize & Classify Inbound').first().json.caregiver_phone }}",
+            "http_status": "={{ $json.error?.status ?? $json.statusCode ?? '' }}",
+            "error_message": "={{ String($json.error?.message ?? $json.message ?? 'Unknown error').slice(0, 300) }}",
+            "resolved": "NO"
+          },
+          "schema": [
+            {
+              "id": "timestamp_ist",
+              "displayName": "timestamp_ist",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "med_id",
+              "displayName": "med_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "http_status",
+              "displayName": "http_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resolved",
+              "displayName": "resolved",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "21dfbcfe-de4f-4fe5-aa1f-f5d6b4d705f4",
+      "name": "Log Alert Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2224,
+        1072
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Normalize & Classify Inbound').first().json.matched_patient_exists }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "627caaa0-c5bc-4029-ab04-4505c6e9f990",
+      "name": "CHECKIN: Patient Matched?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1776,
+        1344
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Patients"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "patient_id": "={{ $('Normalize & Classify Inbound').first().json.patient_id }}",
+            "last_reply_at": "={{ $('Normalize & Classify Inbound').first().json.timestamp_ist }}"
+          },
+          "matchingColumns": [
+            "patient_id"
+          ],
+          "schema": [
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_reply_at",
+              "displayName": "last_reply_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6641066d-bb1f-4de5-abb4-1eb77722e76a",
+      "name": "CHECKIN: Update Last Reply",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2016,
+        1232
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Checkin_Logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "log_id": "={{ $('Normalize & Classify Inbound').first().json.log_id }}",
+            "patient_id": "={{ $('Normalize & Classify Inbound').first().json.patient_id }}",
+            "channel": "WhatsApp",
+            "scheduled_for": "={{ $('Normalize & Classify Inbound').first().json.timestamp_ist }}",
+            "response_type": "={{ $('Normalize & Classify Inbound').first().json.is_caregiver ? 'CAREGIVER_ACK' : 'ROUTINE_CHECKIN' }}",
+            "raw_text_or_transcript": "={{ $('Normalize & Classify Inbound').first().json.text }}",
+            "symptoms_flag": "NO",
+            "call_status": "NOT_NEEDED"
+          },
+          "schema": [
+            {
+              "id": "log_id",
+              "displayName": "log_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduled_for",
+              "displayName": "scheduled_for",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "response_type",
+              "displayName": "response_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "raw_text_or_transcript",
+              "displayName": "raw_text_or_transcript",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "symptoms_flag",
+              "displayName": "symptoms_flag",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "call_status",
+              "displayName": "call_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7a30bf62-21e2-4651-8a78-dd2953b7fd03",
+      "name": "CHECKIN: Log Check-in",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2240,
+        1360
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "WhatsApp Inbound Webhook": {
+      "main": [
+        [
+          {
+            "node": "Read Patients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Patients": {
+      "main": [
+        [
+          {
+            "node": "Read Medications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Medications": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Classify Inbound",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Classify Inbound": {
+      "main": [
+        [
+          {
+            "node": "Route by Intent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Intent": {
+      "main": [
+        [
+          {
+            "node": "STOP: Patient Matched?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TAKEN: Medicine Found?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SNOOZE: Medicine Found?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ESC: Create Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "CHECKIN: Patient Matched?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "STOP: Patient Matched?": {
+      "main": [
+        [
+          {
+            "node": "STOP: Mark Patient Stopped",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "STOP: Log Opt-Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "STOP: Mark Patient Stopped": {
+      "main": [
+        [
+          {
+            "node": "STOP: Log Opt-Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "STOP: Log Opt-Out": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TAKEN: Medicine Found?": {
+      "main": [
+        [
+          {
+            "node": "TAKEN: Mark Medicine Taken",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TAKEN: Patient Matched?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TAKEN: Mark Medicine Taken": {
+      "main": [
+        [
+          {
+            "node": "TAKEN: Patient Matched?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TAKEN: Patient Matched?": {
+      "main": [
+        [
+          {
+            "node": "TAKEN: Update Last Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TAKEN: Log Check-in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TAKEN: Update Last Reply": {
+      "main": [
+        [
+          {
+            "node": "TAKEN: Log Check-in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TAKEN: Log Check-in": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SNOOZE: Medicine Found?": {
+      "main": [
+        [
+          {
+            "node": "SNOOZE: Mark Medicine Snoozed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SNOOZE: Patient Matched?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SNOOZE: Mark Medicine Snoozed": {
+      "main": [
+        [
+          {
+            "node": "SNOOZE: Patient Matched?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SNOOZE: Patient Matched?": {
+      "main": [
+        [
+          {
+            "node": "SNOOZE: Update Last Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SNOOZE: Log Check-in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SNOOZE: Update Last Reply": {
+      "main": [
+        [
+          {
+            "node": "SNOOZE: Log Check-in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SNOOZE: Log Check-in": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ESC: Create Escalation": {
+      "main": [
+        [
+          {
+            "node": "ESC: Log Check-in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ESC: Log Check-in": {
+      "main": [
+        [
+          {
+            "node": "ESC: Patient Matched?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ESC: Patient Matched?": {
+      "main": [
+        [
+          {
+            "node": "ESC: Update Last Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Urgent Caregiver Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ESC: Update Last Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Urgent Caregiver Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Urgent Caregiver Alert": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Alert Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Alert Error": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CHECKIN: Patient Matched?": {
+      "main": [
+        [
+          {
+            "node": "CHECKIN: Update Last Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "CHECKIN: Log Check-in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CHECKIN: Update Last Reply": {
+      "main": [
+        [
+          {
+            "node": "CHECKIN: Log Check-in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CHECKIN: Log Check-in": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "Asia/Kolkata"
+  },
+  "versionId": "c55bcae4-2ed0-47d9-b875-f9e773a0d63f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "48b33a46336d5da181215c92e9bfdc751643d1846f510b942decd1086f8a35ec"
+  },
+  "nodeGroups": [],
+  "id": "3pEhcdatmxBAyKJX",
+  "tags": []
+}

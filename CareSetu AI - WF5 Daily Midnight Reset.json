@@ -1,0 +1,360 @@
+{
+  "name": "CareSetu AI - WF5 Daily Midnight Reset",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "1 0 * * *"
+            }
+          ]
+        }
+      },
+      "id": "9a56a18d-8beb-450c-86c9-837808302699",
+      "name": "Daily Midnight Trigger (00:01 IST)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Medications_Schedule"
+        },
+        "options": {}
+      },
+      "id": "7eaca3bd-4a4d-4433-850d-e32b84fc589a",
+      "name": "Read Medications",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());\nconst isoDateRe = /^\\d{4}-\\d{2}-\\d{2}$/;\nconst out = [];\n\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const medId = String(r.med_id ?? '').trim();\n  const active = String(r.active ?? '').trim().toUpperCase();\n  if (!medId || active !== 'YES') continue;\n\n  const endDate = String(r.end_date ?? '').trim().slice(0, 10);\n  const isExpired = isoDateRe.test(endDate) && endDate < todayIst;\n  const lastStatus = String(r.last_status ?? '').trim().toUpperCase();\n  const takenToday = String(r.taken_today ?? '').trim().toUpperCase();\n  const fallbackCalled = String(r.fallback_called ?? '').trim().toUpperCase();\n  const testDue = String(r.test_due ?? '').trim().toUpperCase();\n\n  if (isExpired) {\n    out.push({ json: { med_id: medId, active: 'NO', last_status: 'COMPLETED', taken_today: 'NO', fallback_called: 'NO', test_due: 'NO', reset_reason: 'EXPIRED' } });\n    continue;\n  }\n\n  const needsReset = lastStatus !== 'PENDING' || takenToday !== 'NO' || fallbackCalled !== 'NO' || testDue !== 'NO';\n  if (needsReset) {\n    out.push({ json: { med_id: medId, active: 'YES', last_status: 'PENDING', taken_today: 'NO', fallback_called: 'NO', test_due: 'NO', reset_reason: 'DAILY_RESET' } });\n  }\n}\n\nreturn out;"
+      },
+      "id": "ecca74c9-466d-41a1-a12d-d2ba1d7bfd95",
+      "name": "Build Reset Updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Medications_Schedule"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "med_id": "={{ $json.med_id }}",
+            "active": "={{ $json.active }}",
+            "last_status": "={{ $json.last_status }}",
+            "taken_today": "={{ $json.taken_today }}",
+            "fallback_called": "={{ $json.fallback_called }}",
+            "test_due": "={{ $json.test_due }}"
+          },
+          "matchingColumns": [
+            "med_id"
+          ],
+          "schema": [
+            {
+              "id": "med_id",
+              "displayName": "med_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "active",
+              "displayName": "active",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "last_status",
+              "displayName": "last_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "taken_today",
+              "displayName": "taken_today",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "fallback_called",
+              "displayName": "fallback_called",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "test_due",
+              "displayName": "test_due",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "513d9c8a-1d64-4757-9245-f2d8c0740270",
+      "name": "Update Medications",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        672,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Error_Logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp_ist": "={{ $now.setZone('Asia/Kolkata').toISO() }}",
+            "workflow": "WF5",
+            "node": "Update Medications",
+            "med_id": "={{ $('Build Reset Updates').item.json.med_id }}",
+            "patient_id": "={{ '' }}",
+            "phone": "={{ '' }}",
+            "http_status": "={{ $json.error?.status ?? $json.statusCode ?? $json.error?.httpCode ?? '' }}",
+            "error_message": "={{ String(typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? $json.message ?? 'Unknown error')).slice(0, 300) }}",
+            "resolved": "NO"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp_ist",
+              "displayName": "timestamp_ist",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "med_id",
+              "displayName": "med_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "http_status",
+              "displayName": "http_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "resolved",
+              "displayName": "resolved",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ac50893c-e6a0-4568-815a-754d61fd92fe",
+      "name": "Log Reset Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        896,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily Midnight Trigger (00:01 IST)": {
+      "main": [
+        [
+          {
+            "node": "Read Medications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Medications": {
+      "main": [
+        [
+          {
+            "node": "Build Reset Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Reset Updates": {
+      "main": [
+        [
+          {
+            "node": "Update Medications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Medications": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Log Reset Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "Asia/Kolkata"
+  },
+  "versionId": "83b8cca0-9c8c-49bc-9e1c-a57c2afa1a30",
+  "meta": {
+    "instanceId": "48b33a46336d5da181215c92e9bfdc751643d1846f510b942decd1086f8a35ec"
+  },
+  "nodeGroups": [],
+  "id": "QnjUHNQEHtdR1ic3",
+  "tags": []
+}

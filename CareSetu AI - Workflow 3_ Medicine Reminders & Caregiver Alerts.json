@@ -1,0 +1,756 @@
+{
+  "name": "CareSetu AI - Workflow 3: Medicine Reminders & Caregiver Alerts",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "9344fd32-444c-468f-8adc-6a745e95fb04",
+      "name": "Every 15 Minutes (IST)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Patients"
+        },
+        "options": {}
+      },
+      "id": "a1c3e5f7-1111-4a2b-9c3d-0000000000a1",
+      "name": "Read Patients",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        96
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Medications_Schedule"
+        },
+        "options": {}
+      },
+      "id": "f07e1b6b-f62f-42e1-a17d-c8fe75f32e10",
+      "name": "Read Medications",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        96
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const digitsOnly = (v) => String(v ?? '').replace(/\\D/g, '');\nconst last10 = (v) => { const d = digitsOnly(v); return d.length > 10 ? d.slice(-10) : d; };\nconst cleanVar = (v, fallback, maxLen = 120) => {\n  const s = String(v ?? '').replace(/[\\r\\n\\t]+/g, ' ').replace(/\\s{2,}/g, ' ').trim();\n  return (s && s.toUpperCase() !== 'N/A' ? s : fallback).slice(0, maxLen);\n};\nconst parseIstDateMs = (v) => {\n  const raw = String(v ?? '').trim();\n  if (!raw) return NaN;\n  const m = raw.match(/^(\\d{4}-\\d{2}-\\d{2})[ T](\\d{1,2}):(\\d{2})(?::(\\d{2}))?$/);\n  if (m) {\n    const hh = m[2].padStart(2, '0');\n    const ss = m[4] || '00';\n    return Date.parse(`${m[1]}T${hh}:${m[3]}:${ss}+05:30`);\n  }\n  return Date.parse(raw);\n};\n\nconst todayIST = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());\nconst tparts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());\nconst hh = Number((tparts.find((p) => p.type === 'hour') || {}).value) % 24;\nconst mm = Number((tparts.find((p) => p.type === 'minute') || {}).value);\nconst current_ist_time = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');\nconst currentMinutes = hh * 60 + mm;\nconst timestamp_ist = `${todayIST}T${current_ist_time}:00+05:30`;\nconst toISTDate = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));\n\nconst patients = $('Read Patients').all().map((i) => i.json);\nconst meds = $('Read Medications').all().map((i) => i.json);\n\nconst byId = {};\nconst byLast10 = {};\nfor (const p of patients) {\n  const id = String(p.patient_id ?? '').trim().toLowerCase();\n  if (id) byId[id] = p;\n  const l = last10(p.phone);\n  if (l) byLast10[l] = p;\n}\n\nconst parseSlots = (timingSlots, scheduledTime) => {\n  const raw = String(timingSlots || scheduledTime || '').toLowerCase().trim();\n  if (!raw || /\\b(sos|as needed|prn)\\b/.test(raw)) return [];\n  const slots = [];\n  if (/\\btwice daily\\b/.test(raw) || /\\bbd\\b/.test(raw)) slots.push('09:00', '21:00');\n  else if (/\\bthrice daily\\b/.test(raw) || /\\btds\\b/.test(raw)) slots.push('08:00', '14:00', '20:00');\n  else if (/\\bonce daily\\b/.test(raw) || /\\bdaily\\b/.test(raw) || /\\bod\\b/.test(raw)) slots.push('09:00');\n  if (/morning/.test(raw)) slots.push('08:00');\n  if (/afternoon/.test(raw)) slots.push('14:00');\n  if (/evening/.test(raw)) slots.push('18:00');\n  if (/night|bedtime/.test(raw)) slots.push('21:00');\n  const re = /\\b([01]?\\d|2[0-3]):([0-5]\\d)\\b/g;\n  let t;\n  while ((t = re.exec(raw)) !== null) slots.push(`${t[1].padStart(2, '0')}:${t[2]}`);\n  return [...new Set(slots)];\n};\n\nconst slotDiffMinutes = (slotHHMM, cur) => {\n  const [h, m] = slotHHMM.split(':').map(Number);\n  const d = Math.abs((h * 60 + m) - cur);\n  return Math.min(d, 1440 - d);\n};\n\nconst out = [];\nfor (const row of meds) {\n  const med_id = String(row.med_id ?? '').trim();\n  const medicine_name = row.medicine_name;\n  if (!med_id || !String(medicine_name ?? '').trim()) continue;\n  const raw_patient_id = String(row.patient_id ?? '').trim();\n  const { dosage, food_rule, start_date, end_date, active, last_reminded_at, last_status, timing_slots, scheduled_time, taken_today, fallback_called, test_due } = row;\n  const raw_phone = row.phone;\n  const raw_name = row.patient_name;\n\n  const act = String(active ?? '').trim().toUpperCase();\n  if (act !== 'YES' && act !== 'TRUE') continue;\n\n  const sd = String(start_date ?? '').trim();\n  const ed = String(end_date ?? '').trim();\n  const ymd = /^\\d{4}-\\d{2}-\\d{2}$/;\n  if (sd && ymd.test(sd) && todayIST < sd) continue;\n  if (ed && ymd.test(ed) && todayIST > ed) continue;\n\n  if (String(taken_today ?? '').trim().toUpperCase() === 'YES' || String(last_status ?? '').trim().toUpperCase() === 'TAKEN') continue;\n\n  const patient = byId[raw_patient_id.toLowerCase()]\n    || (last10(raw_phone) ? byLast10[last10(raw_phone)] : null)\n    || (last10(raw_patient_id) ? byLast10[last10(raw_patient_id)] : null)\n    || null;\n\n  const pStatus = String(patient?.status ?? '').trim().toUpperCase();\n  if (['STOPPED', 'OPTED_OUT', 'INACTIVE'].includes(pStatus)) continue;\n\n  const resolved_phone = digitsOnly(raw_phone) || digitsOnly(patient?.phone) || (digitsOnly(raw_patient_id).length >= 10 ? digitsOnly(raw_patient_id) : '');\n  if (!resolved_phone) continue;\n  const resolved_patient_id = String(patient?.patient_id || raw_patient_id || resolved_phone).trim();\n  const resolved_caregiver_phone = digitsOnly(patient?.caregiver_phone) || resolved_phone;\n  const resolved_patient_name = cleanVar(raw_name || patient?.name, 'Patient', 60);\n  const resolved_medicine_name = cleanVar(medicine_name, 'Prescribed medicine', 80);\n  const resolved_dosage = cleanVar(dosage, 'As prescribed', 40);\n  const resolved_food_rule = cleanVar(food_rule, 'As prescribed', 60);\n  const alert_reason = cleanVar(`unconfirmed ${resolved_medicine_name} (${resolved_dosage}) dose`, 'unconfirmed medication dose', 120);\n\n  const remindedMs = parseIstDateMs(last_reminded_at);\n  const hasValidReminded = Number.isFinite(remindedMs);\n  const ageMinutes = hasValidReminded ? (Date.now() - remindedMs) / 60000 : null;\n  const remindedToday = hasValidReminded && toISTDate(remindedMs) === todayIST;\n\n  const base = {\n    med_id,\n    patient_id: resolved_patient_id,\n    phone: resolved_phone,\n    caregiver_phone: resolved_caregiver_phone,\n    patient_name: resolved_patient_name,\n    medicine_name: resolved_medicine_name,\n    dosage: resolved_dosage,\n    food_rule: resolved_food_rule,\n    alert_reason,\n    current_ist_time,\n    timestamp_ist,\n  };\n\n  if (remindedToday === true && ageMinutes >= 25 && String(fallback_called ?? '').trim().toUpperCase() !== 'YES' && String(last_status ?? '').trim().toUpperCase() !== 'SNOOZED') {\n    out.push({ json: { action: 'OVERDUE_ALERT', route: 'OVERDUE_ALERT', ...base, matched_slot: cleanVar(scheduled_time, current_ist_time, 10), age_minutes: Math.round(ageMinutes) } });\n    continue;\n  }\n\n  const slots = parseSlots(timing_slots, scheduled_time);\n  const matchedSlot = slots.find((s) => slotDiffMinutes(s, currentMinutes) <= 8);\n  const isTestDue = String(test_due ?? '').trim().toUpperCase() === 'YES';\n  if (isTestDue === true || (matchedSlot && (!hasValidReminded || ageMinutes >= 60))) {\n    out.push({ json: { action: 'SEND_REMINDER', route: 'SEND_REMINDER', ...base, matched_slot: matchedSlot || cleanVar(scheduled_time, current_ist_time, 10), age_minutes: ageMinutes !== null ? Math.round(ageMinutes) : null } });\n  }\n}\n\nreturn out;\n"
+      },
+      "id": "02bf8f32-df4b-4f72-8043-3da85e40d121",
+      "name": "Filter Due Reminders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "OVERDUE_ALERT",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "23ae8a17-39a9-49c6-88ea-0f0a734644ee",
+      "name": "Is Overdue?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://backend.kipps.ai/integrations/whatsapp-agent/send-template/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ to: $json.caregiver_phone, template_name: 'caresetu_caregiver_alert', template_language: 'en_US', parameters: { body: [ $json.patient_name, $json.alert_reason, $json.current_ist_time ] } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "b7e4130f-76c9-4610-be8d-b89cae23d7b2",
+      "name": "Send WhatsApp Caregiver Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "drtLGQXkOpiPFptZ",
+          "name": "Kipps API Key Auth"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Medications_Schedule"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "med_id": "={{ $('Is Overdue?').item.json.med_id }}",
+            "fallback_called": "YES",
+            "last_status": "ESCALATED_TO_CAREGIVER"
+          },
+          "matchingColumns": [
+            "med_id"
+          ],
+          "schema": [
+            {
+              "id": "med_id",
+              "displayName": "med_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fallback_called",
+              "displayName": "fallback_called",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "last_status",
+              "displayName": "last_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "a1c3e5f7-2222-4a2b-9c3d-0000000000a2",
+      "name": "Log Fallback Alert Sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1344,
+        -192
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Error_Logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp_ist": "={{ $('Is Overdue?').item.json.timestamp_ist }}",
+            "workflow": "WF3",
+            "node": "Send WhatsApp Caregiver Alert",
+            "med_id": "={{ $('Is Overdue?').item.json.med_id }}",
+            "patient_id": "={{ $('Is Overdue?').item.json.patient_id }}",
+            "phone": "={{ $('Is Overdue?').item.json.caregiver_phone }}",
+            "http_status": "={{ $json.error?.status ?? $json.statusCode ?? '' }}",
+            "error_message": "={{ String(typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? $json.message ?? 'Unknown error')).slice(0, 300) }}",
+            "resolved": "NO"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp_ist",
+              "displayName": "timestamp_ist",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "med_id",
+              "displayName": "med_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "http_status",
+              "displayName": "http_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "resolved",
+              "displayName": "resolved",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "a1c3e5f7-4444-4a2b-9c3d-0000000000a4",
+      "name": "Log Alert Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1344,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://backend.kipps.ai/integrations/whatsapp-agent/send-template/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ to: $json.phone, template_name: 'caresetu_medicine_reminder', template_language: 'en_US', parameters: { body: [ $json.patient_name, $json.medicine_name, $json.dosage, $json.matched_slot, $json.food_rule ] } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "d6f24dba-08a1-4d22-a6c4-882a6665b1db",
+      "name": "Send WhatsApp Medicine Reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        192
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "drtLGQXkOpiPFptZ",
+          "name": "Kipps API Key Auth"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Medications_Schedule"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "med_id": "={{ $('Is Overdue?').item.json.med_id }}",
+            "last_reminded_at": "={{ $now.setZone('Asia/Kolkata').toISO() }}",
+            "last_status": "REMINDED",
+            "test_due": "NO"
+          },
+          "matchingColumns": [
+            "med_id"
+          ],
+          "schema": [
+            {
+              "id": "med_id",
+              "displayName": "med_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_reminded_at",
+              "displayName": "last_reminded_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "last_status",
+              "displayName": "last_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "test_due",
+              "displayName": "test_due",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "40b81986-2869-452c-8a6e-9622e05f90dd",
+      "name": "Log Reminder Sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1344,
+        192
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Error_Logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp_ist": "={{ $('Is Overdue?').item.json.timestamp_ist }}",
+            "workflow": "WF3",
+            "node": "Send WhatsApp Medicine Reminder",
+            "med_id": "={{ $('Is Overdue?').item.json.med_id }}",
+            "patient_id": "={{ $('Is Overdue?').item.json.patient_id }}",
+            "phone": "={{ $('Is Overdue?').item.json.phone }}",
+            "http_status": "={{ $json.error?.status ?? $json.statusCode ?? '' }}",
+            "error_message": "={{ String(typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? $json.message ?? 'Unknown error')).slice(0, 300) }}",
+            "resolved": "NO"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp_ist",
+              "displayName": "timestamp_ist",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "med_id",
+              "displayName": "med_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "http_status",
+              "displayName": "http_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "resolved",
+              "displayName": "resolved",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "a1c3e5f7-3333-4a2b-9c3d-0000000000a3",
+      "name": "Log Reminder Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1344,
+        384
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every 15 Minutes (IST)": {
+      "main": [
+        [
+          {
+            "node": "Read Patients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Patients": {
+      "main": [
+        [
+          {
+            "node": "Read Medications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Medications": {
+      "main": [
+        [
+          {
+            "node": "Filter Due Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Due Reminders": {
+      "main": [
+        [
+          {
+            "node": "Is Overdue?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Overdue?": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Caregiver Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send WhatsApp Medicine Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp Caregiver Alert": {
+      "main": [
+        [
+          {
+            "node": "Log Fallback Alert Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Alert Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp Medicine Reminder": {
+      "main": [
+        [
+          {
+            "node": "Log Reminder Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Reminder Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "Asia/Kolkata"
+  },
+  "versionId": "a3bc801a-41cc-4e39-acca-c1a856149bd6",
+  "meta": {
+    "instanceId": "48b33a46336d5da181215c92e9bfdc751643d1846f510b942decd1086f8a35ec"
+  },
+  "nodeGroups": [],
+  "id": "hjk286u5aLZqDDrr",
+  "tags": []
+}

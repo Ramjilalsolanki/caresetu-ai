@@ -1,0 +1,1043 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "8218c7ae-aa94-4ace-9134-3863ed7f8fd8",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -384,
+        112
+      ],
+      "id": "9ed3ddcb-ca28-4ed5-9050-3220cc7c0293",
+      "name": "Webhook",
+      "webhookId": "8218c7ae-aa94-4ace-9134-3863ed7f8fd8",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "7w5MOTSdS7VnMTAx",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Patients",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "patient_id": "={{ $json.patient_id || ('PAT-' + $now.toMillis()) }}",
+            "name": "={{ $json.body.patient_name }}",
+            "phone": "={{ $json.body.phone }}",
+            "language": "={{ $json.body?.language ?? $json.language_hint ?? \"hinglish\" }}",
+            "status": "={{ $json.body?.recovery_stage ? ($json.body.recovery_stage.toLowerCase().includes('urgent') ? 'Escalated' : 'Active') : 'Active' }}",
+            "last_reply_at": "={{ $now.setZone('Asia/Kolkata').toFormat('yyyy-MM-dd HH:mm') }}",
+            "welcome_sent": "={{ $json.welcome_sent || \"NO\" }}"
+          },
+          "matchingColumns": [
+            "phone"
+          ],
+          "schema": [
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "caregiver_phone",
+              "displayName": "caregiver_phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "language",
+              "displayName": "language",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "surgery_type",
+              "displayName": "surgery_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "discharge_date",
+              "displayName": "discharge_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "followup_date",
+              "displayName": "followup_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "hospital_email",
+              "displayName": "hospital_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "red_flags_json",
+              "displayName": "red_flags_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "last_reply_at",
+              "displayName": "last_reply_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "welcome_sent",
+              "displayName": "welcome_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -192,
+        112
+      ],
+      "id": "ee056a8a-2dd4-4f1e-8b8b-3bd9bfc1a0f6",
+      "name": "Append or update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ (($json.Recovery_Stage || $json.recovery_stage || $('Webhook').item.json.body.recovery_stage || \"\") + \" \" + ($json.Last_Symptom || $json.last_symptom || $('Webhook').item.json.body.last_symptom || \"\")).toLowerCase() }}",
+                    "rightValue": "urgent",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    },
+                    "id": "139ef057-adf5-4200-9407-f89e96e16400"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Urgent_Escalation"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "cb27f6ef-42bf-45fa-a74f-38ca1f347ea4",
+                    "leftValue": "={{ ($json.Media_URL || $json.media_url || $('Webhook').item.json.body.media_url || $('Webhook').item.json.body.prescription_text || '').trim() }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Prescription_Or_Report"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        208,
+        96
+      ],
+      "id": "f236f85e-f2c2-4edd-8728-2442e935f73a",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "sendTo": "ramsolanki88574@gmail.com",
+        "subject": "=URGENT CareSetu Alert: {{ $('Webhook').item.json.body.patient_name }} ({{ $('Webhook').item.json.body.phone }})",
+        "emailType": "text",
+        "message": "=Urgent Post-Discharge Cataract EscalationPatient Name: {{ $('Webhook').item.json.body.patient_name }}Phone: {{ $('Webhook').item.json.body.phone }}Surgery: {{ $('Webhook').item.json.body.surgery_type }}Stage: {{ $('Webhook').item.json.body.recovery_stage }}Reported Symptom: {{ $('Webhook').item.json.body.last_symptom }}Discharge Date: {{ $('Webhook').item.json.body.discharge_date }}Follow-up Date: {{ $('Webhook').item.json.body.followup_date }}Please contact the patient/caregiver immediately.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        576,
+        -32
+      ],
+      "id": "e52f0b10-6e70-4886-b0d5-738d315d9aca",
+      "name": "Send a message",
+      "webhookId": "67640b9d-3de5-4795-921e-41f51af3a65c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "c3PwltKYeduaMaK4",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4c18c0b2-a8de-49f8-a018-221c41f523b5",
+              "name": "route_type",
+              "value": "Routine_Care",
+              "type": "string"
+            },
+            {
+              "id": "cc15a7fa-a81b-4d40-99e0-86987e52a381",
+              "name": "care_status",
+              "value": "Normal_Recovery_Logged",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        528,
+        416
+      ],
+      "id": "b686fce0-5dfe-48e8-8485-238f7fdb1811",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 3,
+          "mode": "list",
+          "cachedResultName": "Escalations",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit#gid=3"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "esc_id": "={{ \"ESC-\" + $now.toMillis() }}",
+            "patient_id": "={{ $('Webhook').item.json.body?.patient_id ?? $('Webhook').item.json.body?.phone ?? $json.patient_id ?? $json.phone ?? \"\" }}",
+            "trigger_reason": "={{ $('Webhook').item.json.body?.last_symptom ?? $json.last_symptom ?? \"Urgent_Nurse_Escalation\" }}",
+            "severity": "HIGH",
+            "gmail_sent": "YES",
+            "human_handover": "YES",
+            "assigned_to": "Nurse_Desk",
+            "resolved": "NO"
+          },
+          "matchingColumns": [
+            "esc_id"
+          ],
+          "schema": [
+            {
+              "id": "esc_id",
+              "displayName": "esc_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "trigger_reason",
+              "displayName": "trigger_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "gmail_sent",
+              "displayName": "gmail_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "human_handover",
+              "displayName": "human_handover",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "assigned_to",
+              "displayName": "assigned_to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "resolved",
+              "displayName": "resolved",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        768,
+        -32
+      ],
+      "id": "62e4daee-3315-4e4f-aa0a-e09920100dc9",
+      "name": "Append or update row in sheet2",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=AQ.Ab8RN6JL5J4iiWEtCi-C8UEkL0n3MM5OlnUqNvE4dYwZlr0mwg",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-goog-api-key",
+              "value": "AQ.Ab8RN6JL5J4iiWEtCi-C8UEkL0n3MM5OlnUqNvE4dYwZlr0mwg"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  contents: [\n    {\n      parts: [\n        {\n          text:\n            \"Extract medical info from this check-in as strict JSON with keys surgery_type, discharge_date, followup_date, red_flags, medicines (each with medicine_name, dose, timing_slots, instructions, active). Input: \" +\n            JSON.stringify($(\"Webhook\").first().json.body || {})\n        }\n      ]\n    }\n  ]\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        528,
+        160
+      ],
+      "id": "7b8e6124-f625-4a4d-a7cb-85768ca02c7a",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst out = [];\n\nfor (const item of items) {\n  const j = item.json;\n  const rawText =\n    j.candidates?.[0]?.content?.parts?.[0]?.text ??\n    j.text ??\n    \"\";\n\n  const cleaned = String(rawText)\n    .replace(/```json\\s*/gi, \"\")\n    .replace(/```\\s*/g, \"\")\n    .trim();\n\n  let parsed = {};\n  try {\n    parsed = JSON.parse(cleaned);\n  } catch {\n    parsed = {};\n  }\n\n  const base = {\n    phone: j.phone || $(\"Webhook\").first()?.json?.body?.phone || \"\",\n    patient_name: j.patient_name || $(\"Webhook\").first()?.json?.body?.patient_name || \"\",\n    discharge_date: j.discharge_date || \"\",\n  };\n\n  const meds = Array.isArray(parsed.medicines) ? parsed.medicines : [];\n\n  if (meds.length === 0) {\n    out.push({\n      json: {\n        ...base,\n        medicine_name: parsed.medicine_name || \"\",\n        dose: parsed.dose || parsed.dosage || \"\",\n        timing_slots: parsed.timing_slots || \"\",\n        instructions: parsed.instructions || parsed.food_rule || \"\",\n        active: \"YES\",\n      },\n    });\n  } else {\n    for (const m of meds) {\n      out.push({\n        json: {\n          ...base,\n          medicine_name: m.medicine_name || m.name || \"\",\n          dose: m.dose || m.dosage || \"\",\n          timing_slots: Array.isArray(m.timing_slots)\n            ? m.timing_slots.join(\",\")\n            : (m.timing_slots || \"\"),\n          instructions: m.instructions || m.food_rule || \"\",\n          active: m.active || \"YES\",\n        },\n      });\n    }\n  }\n}\n\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        160
+      ],
+      "id": "8440dbe4-f9cf-47cf-a41b-0aa7cf4b6dbc",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2,
+          "mode": "list",
+          "cachedResultName": "Checkin_Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit#gid=2"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "log_id": "={{ \"LOG-\" + $now.toMillis() }}",
+            "patient_id": "={{ $('Webhook').item.json.body?.patient_id ?? $('Webhook').item.json.body?.phone ?? $json.patient_id ?? $json.phone ?? \"\" }}",
+            "channel": "WhatsApp",
+            "scheduled_for": "={{ $now.setZone('Asia/Kolkata').toISO() }}",
+            "response_type": "={{ $json.response_type ?? \"ROUTINE_CHECKIN\" }}",
+            "raw_text_or_transcript": "={{ $('Webhook').item.json.body?.last_symptom ?? $json.last_symptom ?? \"\" }}",
+            "symptoms_flag": "NO",
+            "call_status": "NOT_NEEDED"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "log_id",
+              "displayName": "log_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduled_for",
+              "displayName": "scheduled_for",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "response_type",
+              "displayName": "response_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "raw_text_or_transcript",
+              "displayName": "raw_text_or_transcript",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "symptoms_flag",
+              "displayName": "symptoms_flag",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "call_status",
+              "displayName": "call_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        752,
+        416
+      ],
+      "id": "7f7213c7-7be2-43b9-85b3-9f026bb98fcd",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1,
+          "mode": "list",
+          "cachedResultName": "Medications_Schedule",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit#gid=1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "patient_id": "={{ $json.phone }}",
+            "med_id": "={{ \"MED-\" + $now.toMillis() + \"-\" + $itemIndex }}",
+            "medicine_name": "={{ $json.medicine_name }}",
+            "dosage": "={{ $json.dose }}",
+            "timing_slots": "={{ $json.timing_slots }}",
+            "food_rule": "={{ $json.instructions }}",
+            "start_date": "={{ $now.setZone('Asia/Kolkata').toISODate() }}",
+            "end_date": "={{ \"\" }}",
+            "active": "={{ $json.active || \"YES\" }}",
+            "last_reminded_at": "={{ \"\" }}",
+            "last_status": "PENDING"
+          },
+          "matchingColumns": [
+            "patient_id"
+          ],
+          "schema": [
+            {
+              "id": "med_id",
+              "displayName": "med_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "patient_id",
+              "displayName": "patient_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "medicine_name",
+              "displayName": "medicine_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "dosage",
+              "displayName": "dosage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "timing_slots",
+              "displayName": "timing_slots",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "food_rule",
+              "displayName": "food_rule",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "start_date",
+              "displayName": "start_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "end_date",
+              "displayName": "end_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "active",
+              "displayName": "active",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "last_reminded_at",
+              "displayName": "last_reminded_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "last_status",
+              "displayName": "last_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "patient_name",
+              "displayName": "patient_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "scheduled_time",
+              "displayName": "scheduled_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "taken_today",
+              "displayName": "taken_today",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "fallback_called",
+              "displayName": "fallback_called",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "test_due",
+              "displayName": "test_due",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1024,
+        160
+      ],
+      "id": "aced761e-8494-4f99-af8c-b88c5832a716",
+      "name": "Append row in sheet1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "vVlEQsc2U2oUAx2r",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://backend.kipps.ai/api/v1/contacts/contacts/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  name: $('Webhook').item.json.body.patient_name || \"Patient\",\n  phone: $('Webhook').item.json.body.phone,\n  phone_number: $('Webhook').item.json.body.phone\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        32,
+        112
+      ],
+      "id": "a8ad5e13-71e5-4aa4-a6a7-d3ef06511afc",
+      "name": "Sync Kipps Contact",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "drtLGQXkOpiPFptZ",
+          "name": "Kipps API Key Auth"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://backend.kipps.ai/api/v1/contacts/tags/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        992,
+        -32
+      ],
+      "id": "651c0192-c8a5-4633-a1a5-380a2115064a",
+      "name": "HTTP Request1",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "drtLGQXkOpiPFptZ",
+          "name": "Kipps API Key Auth"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append or update row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Sync Kipps Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync Kipps Contact": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append or update row in sheet2": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "676d10d0-dd80-44a8-b6df-1ee8bdcf7f0b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "48b33a46336d5da181215c92e9bfdc751643d1846f510b942decd1086f8a35ec"
+  },
+  "nodeGroups": [],
+  "id": "q24Mi24803TW0BUV",
+  "tags": []
+}
