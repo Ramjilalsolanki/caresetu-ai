@@ -5,8 +5,8 @@ Zero-app WhatsApp post-discharge patient care &amp; escalation assistant powered
 A zero-app, WhatsApp-based post-discharge patient care, medication reminder, and red-flag escalation system built with **Kipps.AI**, **n8n**, and **Google Sheets**.
 
 ## Demo & Links
-- **Demo Video (YouTube):** [Paste your YouTube link here]
-- **Hospital Tracker (Google Sheet):** [CareSetu AI - Post-Discharge Patient Tracker](https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit)
+- **Demo Video (YouTube):[** [Paste your YouTube link here]](https://youtu.be/Qb3q_ZbXDsA)
+- **Hospital Tracker (Google Sheet):** [CareSetu AI - Post-Discharge Patient Tracker](https://docs.google.com/spreadsheets/d/1CXfa4_zHzI_0hQgzb1985DWjJteQ0r1Hjgd-bop7VLE/edit?usp=sharing)
 
 ---
 
